@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<title>Fußballturnier – Gesamttabelle</title>
+
+<style>
+body {
+    font-family: Arial, sans-serif;
+    background: #1b5e20;
+    color: white;
+    padding: 20px;
+}
+.container {
+    max-width: 1200px;
+    margin: auto;
+    background: #2e7d32;
+    padding: 20px;
+    border-radius: 10px;
+}
+h1, h2 {
+    text-align: center;
+}
+input {
+    padding: 4px;
+    margin: 2px;
+    width: 40px;
+}
+button {
+    padding: 8px 16px;
+    font-size: 15px;
+    cursor: pointer;
+    margin: 10px 0;
+}
+.match {
+    background: #388e3c;
+    padding: 8px;
+    margin: 5px 0;
+    border-radius: 5px;
+}
+table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 10px;
+}
+th, td {
+    border: 1px solid white;
+    padding: 6px;
+    text-align: center;
+}
+.highlight {
+    background: #f1c40f;
+    color: black;
+}
+</style>
+</head>
+
+<body>
+
+<h1>⚽ Fußballturnier – Gesamtauswertung ⚽</h1>
+
+<div class="container">
+
+<h2>Teams eintragen</h2>
+<div id="teamInputs"></div>
+
+<button onclick="createTournament()">Turnier erstellen</button>
+
+<hr>
+
+<div id="tournament"></div>
+
+</div>
+
+<script>
+/* =========================
+   GLOBALE VARIABLEN
+========================= */
+let teamList = [];
+let totalStats = {};
+
+/* =========================
+   TEAM INPUTS
+========================= */
+const teamInputs = document.getElementById("teamInputs");
+for (let i = 1; i <= 16; i++) {
+    teamInputs.innerHTML += `<input id="team${i}" placeholder="Team ${i}"> `;
+}
+
+/* =========================
+   TURNIER ERSTELLEN
+========================= */
+function createTournament() {
+    teamList = [];
+    totalStats = {};
+
+    for (let i = 1; i <= 16; i++) {
+        const name = document.getElementById("team" + i).value.trim() || "Team " + i;
+        teamList.push(name);
+        totalStats[name] = {pts:0, gf:0, ga:0};
+    }
+
+    const t = document.getElementById("tournament");
+    t.innerHTML = "";
+
+    for (let r = 1; r <= 4; r++) {
+        createRound(r, t);
+    }
+
+    t.innerHTML += `<button onclick="calculateOverall()">Gesamttabelle berechnen</button>`;
+    t.innerHTML += `<div id="overall"></div>`;
+}
+
+/* =========================
+   VORRUNDEN
+========================= */
+function createRound(round, parent) {
+    const teams = [...teamList];
+    shuffle(teams);
+
+    parent.innerHTML += `<h2>Vorrunde ${round}</h2>`;
+    parent.innerHTML += `<div id="round${round}"></div>`;
+
+    const div = document.getElementById("round" + round);
+
+    for (let i = 0; i < teams.length; i += 2) {
+        div.innerHTML += `
+        <div class="match">
+            ${teams[i]}
+            <input class="r${round}" data-a="${teams[i]}" data-b="${teams[i+1]}" size="2"> :
+            <input class="r${round}" data-a="${teams[i]}" data-b="${teams[i+1]}" size="2">
+            ${teams[i+1]}
+        </div>`;
+    }
+}
+
+/* =========================
+   GESAMTTABELLE
+========================= */
+function calculateOverall() {
+    // Reset
+    for (const t in totalStats) {
+        totalStats[t] = {pts:0, gf:0, ga:0};
+    }
+
+    // Alle Spiele auswerten
+    for (let r = 1; r <= 4; r++) {
+        const inputs = document.querySelectorAll(".r" + r);
+        for (let i = 0; i < inputs.length; i += 2) {
+            const a = inputs[i];
+            const b = inputs[i+1];
+            if (a.value === "" || b.value === "") continue;
+
+            const gA = parseInt(a.value);
+            const gB = parseInt(b.value);
+            const tA = a.dataset.a;
+            const tB = a.dataset.b;
+
+            totalStats[tA].gf += gA;
+            totalStats[tA].ga += gB;
+            totalStats[tB].gf += gB;
+            totalStats[tB].ga += gA;
+
+            if (gA > gB) totalStats[tA].pts += 3;
+            else if (gB > gA) totalStats[tB].pts += 3;
+            else {
+                totalStats[tA].pts++;
+                totalStats[tB].pts++;
+            }
+        }
+    }
+
+    const sorted = Object.entries(totalStats).sort((a,b) =>
+        b[1].pts - a[1].pts ||
+        (b[1].gf - b[1].ga) - (a[1].gf - a[1].ga) ||
+        b[1].gf - a[1].gf
+    );
+
+    let html = `<h2>Gesamttabelle (Top 8 qualifiziert)</h2>
+    <table>
+    <tr>
+        <th>Platz</th><th>Team</th><th>Punkte</th>
+        <th>Tore</th><th>Diff</th>
+    </tr>`;
+
+    sorted.forEach((t,i) => {
+        html += `
+        <tr class="${i < 8 ? 'highlight' : ''}">
+            <td>${i+1}</td>
+            <td>${t[0]}</td>
+            <td>${t[1].pts}</td>
+            <td>${t[1].gf}:${t[1].ga}</td>
+            <td>${t[1].gf - t[1].ga}</td>
+        </tr>`;
+    });
+
+    html += `</table>`;
+    html += `<button onclick='createQuarterFinals(${JSON.stringify(sorted.slice(0,8).map(t=>t[0]))})'>
+                Viertelfinale erstellen
+             </button>`;
+
+    document.getElementById("overall").innerHTML = html;
+}
+
+/* =========================
+   VIERTELFINALE
+========================= */
+function createQuarterFinals(teams) {
+    const div = document.getElementById("overall");
+    div.innerHTML += `<h2>Viertelfinale</h2>`;
+
+    for (let i = 0; i < 8; i += 2) {
+        div.innerHTML += `
+        <div class="match">
+            ${teams[i]}
+            <input size="2"> :
+            <input size="2">
+            ${teams[i+1]}
+        </div>`;
+    }
+
+    div.innerHTML += `<h2>Halbfinale</h2>
+        <div class="match">Sieger VF 1 <input size="2"> : <input size="2"> Sieger VF 2</div>
+        <div class="match">Sieger VF 3 <input size="2"> : <input size="2"> Sieger VF 4</div>
+
+        <h2>Finale</h2>
+        <div class="match">Sieger HF 1 <input size="2"> : <input size="2"> Sieger HF 2</div>`;
+}
+
+/* =========================
+   HELFER
+========================= */
+function shuffle(arr) {
+    for (let i = arr.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [arr[i], arr[j]] = [arr[j], arr[i]];
+    }
+}
+</script>
+
+</body>
+</html>
+
